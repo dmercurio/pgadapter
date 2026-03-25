@@ -15,11 +15,16 @@ package com.google.cloud.spanner.pgadapter.utils;
 
 import com.google.api.core.InternalApi;
 import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.metrics.DoubleHistogram;
 import io.opentelemetry.api.metrics.Meter;
+import java.lang.management.ManagementFactory;
+import java.lang.management.MemoryMXBean;
+import java.lang.management.MemoryUsage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntSupplier;
 
 @InternalApi
 public class Metrics {
@@ -30,6 +35,13 @@ public class Metrics {
   static final String PGADAPTER_LATENCY = "spanner/pgadapter/roundtrip_latencies";
   static final String PGADAPTER_LATENCY_DESCRIPTION =
       "Latency between PGAdapter receiving a statement from the client and PGAdapter returning the last row of the response to the client";
+  static final String PGADAPTER_CLIENT_CONNECTIONS = "spanner/pgadapter/client_connections";
+  static final String PGADAPTER_CLIENT_CONNECTIONS_DESCRIPTION =
+      "Number of active PostgreSQL client connections to PGAdapter";
+
+  static final AttributeKey<String> JVM_MEMORY_TYPE = AttributeKey.stringKey("jvm.memory.type");
+  static final Attributes HEAP_ATTRS = Attributes.of(JVM_MEMORY_TYPE, "heap");
+  static final Attributes NON_HEAP_ATTRS = Attributes.of(JVM_MEMORY_TYPE, "non_heap");
 
   private final DoubleHistogram spannerClientLibLatencies;
   private final DoubleHistogram pgadapterLatencies;
@@ -50,6 +62,10 @@ public class Metrics {
   }
 
   public Metrics(OpenTelemetry openTelemetry) {
+    this(openTelemetry, () -> 0);
+  }
+
+  public Metrics(OpenTelemetry openTelemetry, IntSupplier clientConnectionCount) {
     Meter meter = openTelemetry.getMeter(INSTRUMENTATION_SCOPE);
     spannerClientLibLatencies =
         meter
@@ -65,6 +81,54 @@ public class Metrics {
             .setUnit("ms")
             .setExplicitBucketBoundariesAdvice(getMetricLatencyMillisBuckets())
             .build();
+
+    MemoryMXBean memoryBean = ManagementFactory.getMemoryMXBean();
+    meter
+        .gaugeBuilder("jvm.memory.used")
+        .setDescription("Measure of memory used")
+        .setUnit("By")
+        .ofLongs()
+        .buildWithCallback(
+            measurement -> {
+              MemoryUsage heap = memoryBean.getHeapMemoryUsage();
+              MemoryUsage nonHeap = memoryBean.getNonHeapMemoryUsage();
+              measurement.record(heap.getUsed(), HEAP_ATTRS);
+              measurement.record(nonHeap.getUsed(), NON_HEAP_ATTRS);
+            });
+    meter
+        .gaugeBuilder("jvm.memory.committed")
+        .setDescription("Measure of memory committed")
+        .setUnit("By")
+        .ofLongs()
+        .buildWithCallback(
+            measurement -> {
+              MemoryUsage heap = memoryBean.getHeapMemoryUsage();
+              MemoryUsage nonHeap = memoryBean.getNonHeapMemoryUsage();
+              measurement.record(heap.getCommitted(), HEAP_ATTRS);
+              measurement.record(nonHeap.getCommitted(), NON_HEAP_ATTRS);
+            });
+    meter
+        .gaugeBuilder("jvm.memory.limit")
+        .setDescription("Measure of max obtainable memory")
+        .setUnit("By")
+        .ofLongs()
+        .buildWithCallback(
+            measurement -> {
+              long heapMax = memoryBean.getHeapMemoryUsage().getMax();
+              long nonHeapMax = memoryBean.getNonHeapMemoryUsage().getMax();
+              if (heapMax >= 0) {
+                measurement.record(heapMax, HEAP_ATTRS);
+              }
+              if (nonHeapMax >= 0) {
+                measurement.record(nonHeapMax, NON_HEAP_ATTRS);
+              }
+            });
+    meter
+        .gaugeBuilder(PGADAPTER_CLIENT_CONNECTIONS)
+        .setDescription(PGADAPTER_CLIENT_CONNECTIONS_DESCRIPTION)
+        .setUnit("{connection}")
+        .ofLongs()
+        .buildWithCallback(measurement -> measurement.record(clientConnectionCount.getAsInt()));
   }
 
   @InternalApi

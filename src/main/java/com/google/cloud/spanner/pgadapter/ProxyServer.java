@@ -174,7 +174,7 @@ public class ProxyServer extends AbstractApiService {
     this.openTelemetry = openTelemetry;
     this.metrics =
         optionsMetadata.isEnableOpenTelemetryMetrics()
-            ? new Metrics(openTelemetry)
+            ? new Metrics(openTelemetry, this::getNumberOfConnections)
             : new Metrics(OpenTelemetry.noop());
     this.localPort = optionsMetadata.getProxyPort();
     this.properties = properties;
