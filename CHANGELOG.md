@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.53.4](https://github.com/GoogleCloudPlatform/pgadapter/compare/v0.53.3...v0.53.4) (2026-03-26)
+
+
+### Dependencies
+
+* update dependency requests to v2.33.0 [security] ([#4265](https://github.com/GoogleCloudPlatform/pgadapter/issues/4265)) ([7d9fb36](https://github.com/GoogleCloudPlatform/pgadapter/commit/7d9fb36587be4e4bbb8de6553acb6d1ec46ff54f))
+
 ## [0.53.3](https://github.com/GoogleCloudPlatform/pgadapter/compare/v0.53.2...v0.53.3) (2026-03-16)
 
 
